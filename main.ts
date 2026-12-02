@@ -16,7 +16,7 @@
 // 5) three fail-proof tips covering a moist crumb, an even rise and
 //    a banana flavour that comes through, each with a reason or a sign.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const RECIPE = [
@@ -36,9 +36,12 @@ const RECIPE = [
 // Gate: the entry must be 1-1000 characters and not only whitespace.
 // This mirrors the sealed scorer exactly: a text outside that range
 // is never judged, so fail loudly here instead of shipping it.
-if (RECIPE.length < 1 || [...RECIPE].length > 1000) {
+// Count code points (not UTF-16 units), so characters like ½ and °
+// count once, the way the scorer counts them.
+const charCount = [...RECIPE].length;
+if (charCount < 1 || charCount > 1000) {
   throw new Error(
-    `entry must be 1-1000 characters (gate), got ${[...RECIPE].length}`,
+    `entry must be 1-1000 characters (gate), got ${charCount}`,
   );
 }
 if (RECIPE.trim().length === 0) {
@@ -48,4 +51,11 @@ if (RECIPE.trim().length === 0) {
 const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 mkdirSync(outputDir, { recursive: true });
 // No trailing newline: the file is the text itself, exactly as judged.
-writeFileSync(join(outputDir, "entry.txt"), RECIPE, "utf8");
+const outputPath = join(outputDir, "entry.txt");
+writeFileSync(outputPath, RECIPE, "utf8");
+// Verify the write: read the file back and fail loudly if it is not
+// byte-for-byte the recipe (a partial write must never reach the judge).
+const written = readFileSync(outputPath, "utf8");
+if (written !== RECIPE) {
+  throw new Error("entry.txt does not match the recipe after writing");
+}
